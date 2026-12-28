@@ -1,0 +1,477 @@
+1          options obs=100; /* cap input rows for the captured run */
+NOTE: Option OBS changed to 100.
+2          /* environment substitution: the shared-disk libnames point at the work library, mock ref data below */
+3          libname ref (work);
+NOTE: Libref REF was successfully assigned as follows:
+      Levels:           1
+      Engine(1):        PARQUET
+      Physical Name(1): /tmp/work/r_62508b2e1ab34f67a180125b6f888b1d/work/1038a94c-f95a-47ad-93d6-2cc64c7bc5c1
+4          libname trans (work);
+NOTE: Libref TRANS was successfully assigned as follows:
+      Levels:           1
+      Engine(1):        PARQUET
+      Physical Name(1): /tmp/work/r_62508b2e1ab34f67a180125b6f888b1d/work/1038a94c-f95a-47ad-93d6-2cc64c7bc5c1
+5          libname seg (work);
+NOTE: Libref SEG was successfully assigned as follows:
+      Levels:           1
+      Engine(1):        PARQUET
+      Physical Name(1): /tmp/work/r_62508b2e1ab34f67a180125b6f888b1d/work/1038a94c-f95a-47ad-93d6-2cc64c7bc5c1
+6
+7          data _meta_;
+8          infile datalines dsd;
+9          format fullname $32. shortname $8. variable_length 8.;
+10         input fullname $ shortname $ variable_length;
+11         if missing(variable_length) then variable_length=8;
+12         call symput ('n'||compress(shortname,,"s"),compress(fullname,,"s"));
+13         call symput ('L'||compress(fullname,,"s"),compress(put(variable_length,3.),,"s"));
+14         call symput ('LEN'||compress(shortname,,"s"),compress(put(variable_length,3.),,"s"));
+15         datalines;
+39         ;
+40         run;
+NOTE: Invalid data for variable_length in line 20 1-7.
+RULE:     ----+----1----+----2
+19  CHAR  tr_date,.date,.
+    ZONE  775667620667620
+    NUMR  42F4145C94145C9
+20  CHAR  tr_time,.time,.
+    ZONE  775766620766620
+    NUMR  42F49D5C949D5C9
+fullname=tr_date shortname=	date variable_length=8 _ERROR_=1 _N_=4
+
+NOTE: Jenner went to a new line when the INPUT statement reached past the end of a line.
+NOTE: The data set WORK._META_ has 22 observations and 3 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+41
+42         %macro keepvars(varlist);
+43         	%let nvar=%sysfunc(countw(&varlist.));
+44         	%let keepstring=;
+45         	%let renstring=;
+46         	%local __meta_i__ __meta_var__;
+47         	%do __meta_i__=1 %to &nvar.;
+48         		%let __meta_var__=%scan(&varlist.,&__meta_i__.);
+49         		%let keepstring=&keepstring. &&n&__meta_var__.;
+50         		%let renstring=&renstring. &&n&__meta_var__.=&__meta_var__.;
+51         	%end;
+52         keep=&keepstring. rename=(&renstring.)
+53         %mend;
+54
+55         *** WEEK UTILITY MACROS;
+56
+57         *** shift days if week starts not on monday;
+58         %let nwkday=1;
+59         *  1 - Monday;
+60         *  2 - Tuesday;
+61         *  3 - Wednesday;
+62         *  4 - Thursday;
+63
+64         %macro week_start_date(wkstr);
+65             %local yr wk startdt;
+66             %let yr=%substr(%sysfunc(compress(&wkstr.,%str(%'%"))),1,4);
+67             %let wk=%substr(%sysfunc(compress(&wkstr.,%str(%'%"))),5,2);
+68             %let startdt=%eval(%sysfunc(intnx(week.2,%sysevalf("04JAN&yr."D),0)) + 7*(&wk.-1) - &nwkday.);
+69             "%sysfunc(putn(&startdt.,date9.))"D
+70         %mend week_start_date;
+71
+72
+73         %macro week_end_date(wkstr);
+74             %local yr wk startdt;
+75             %let yr=%substr(%sysfunc(compress(&wkstr.,%str(%'%"))),1,4);
+76             %let wk=%substr(%sysfunc(compress(&wkstr.,%str(%'%"))),5,2);
+77             %let startdt=%eval(%sysfunc(intnx(week.2,%sysevalf("04JAN&yr."D),0)) + 7*(&wk.-1) - &nwkday. + 6);
+78             "%sysfunc(putn(&startdt.,date9.))"D
+79         %mend week_end_date;
+80
+81         %macro date_to_week(dt);
+82             %substr(%sysfunc(compress(%sysfunc(putn(%sysevalf(&dt.+&nwkday.),weekv.))," -Ww")),1,6)
+83         %mend date_to_week;
+84
+85
+86         ** week in form yyyyww, e.g. 201531 - 31st week of year 2015;
+87         %macro week_array(firstwk,lastwk);
+88         %put META - Creating week array firstwk=&firstwk. lastwk=&lastwk.;
+89         %local firstdt lastdt a nwk;
+90         %let firstdt=%week_start_date(&firstwk.);
+91         %let lastdt=%week_start_date(&lastwk.);
+92         %let nwk=%sysevalf((&lastdt.-&firstdt.)/7+1);
+93         %do a=1 %to &nwk.;
+94             %global week&a.;
+95             %let week&a.=%date_to_week(&firstdt.+7*(&a.-1));
+96         /*    %put week&a.=&&week&a.;*/
+97         %end;
+98         &nwk.
+99         %mend week_array;
+100
+101        *** DESCRIPTIONS;
+102
+103        %macro meta_desc(metadset,metavar);
+104        	proc sort data=ref.&metadset(%keepvars(&metavar. &metavar.ds)) out=&metavar.ds nodupkey;
+105        		by &metavar.;
+106        	run;
+107        %mend meta_desc;
+108
+109        %macro descriptions;
+110        	%meta_desc(product,prdep);
+111        	%meta_desc(product,prcat);
+112        	%meta_desc(product,prbrn);
+113        	%meta_desc(product,prdid);
+114        	%meta_desc(store,strid);
+115        	%meta_desc(store,streg);
+116        	%meta_desc(store,strfm);
+117        %mend descriptions;
+118
+119        %macro meta_format(metadset,metavar);
+120        	proc sort data=ref.&metadset(%keepvars(&metavar. &metavar.ds)) out=_&metavar.fm_ nodupkey;
+121        		by &metavar.;
+122        	run;
+123        	data _&metavar.fm_;
+124        		set _&metavar.fm_(rename=(&metavar.=start &metavar.ds=label)) end=last;
+125        		retain fmtname "$&metavar.ds";
+126        		output;
+127        		if last then do;
+128        			start="";
+129        			label="N";
+130        			hlo="o";
+131        			output;
+132        		end;
+133        	run;
+134        	proc format cntlin=_&metavar.fm_; run;
+135        	proc delete data=_&metavar.fm_; run;
+136        %mend meta_format;
+137
+138        %macro description_formats;
+139        	%meta_format(product,prdep);
+140        	%meta_format(product,prcat);
+141        	%meta_format(product,prbrn);
+142        	%meta_format(product,prdid);
+143        	%meta_format(store,strid);
+144        	%meta_format(store,streg);
+145        	%meta_format(store,strfm);
+146        %mend description_formats;
+147
+148
+149
+150        /* mock reference data standing in for the shared ref library (full column names, as meta.sas expects) */
+151        data ref.product;
+152        	length product_id $5 department_id $2 category_id $3 brand_id $3 product_desc department_desc category_desc brand_desc $100;
+153        	input product_id $ department_id $ category_id $ brand_id $ product_desc $ department_desc $ category_desc $ brand_desc $;
+154        	datalines;
+160        ;
+161        run;
+
+NOTE: The data set REF.PRODUCT has 5 observations and 8 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+162        data ref.store;
+163        	length store_id $2 region_id $1 format_id $1 store_desc region_desc format_desc $100;
+164        	input store_id $ region_id $ format_id $ store_desc $ region_desc $ format_desc $;
+165        	datalines;
+169        ;
+170        run;
+
+NOTE: The data set REF.STORE has 3 observations and 6 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+171
+172        %descriptions;
+NOTE: There were 5 observations read from the data set REF.PRODUCT.
+NOTE: 3 observations with duplicate key values were deleted.
+NOTE: The data set WORK.PRDEPDS has 2 observations and 2 variables.
+NOTE: PROCEDURE SORT used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+NOTE: There were 5 observations read from the data set REF.PRODUCT.
+NOTE: 1 observations with duplicate key values were deleted.
+NOTE: The data set WORK.PRCATDS has 4 observations and 2 variables.
+NOTE: PROCEDURE SORT used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+NOTE: There were 5 observations read from the data set REF.PRODUCT.
+NOTE: 2 observations with duplicate key values were deleted.
+NOTE: The data set WORK.PRBRNDS has 3 observations and 2 variables.
+NOTE: PROCEDURE SORT used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+NOTE: There were 5 observations read from the data set REF.PRODUCT.
+NOTE: 0 observations with duplicate key values were deleted.
+NOTE: The data set WORK.PRDIDDS has 5 observations and 2 variables.
+NOTE: PROCEDURE SORT used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+NOTE: There were 3 observations read from the data set REF.STORE.
+NOTE: 0 observations with duplicate key values were deleted.
+NOTE: The data set WORK.STRIDDS has 3 observations and 2 variables.
+NOTE: PROCEDURE SORT used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+NOTE: There were 3 observations read from the data set REF.STORE.
+NOTE: 1 observations with duplicate key values were deleted.
+NOTE: The data set WORK.STREGDS has 2 observations and 2 variables.
+NOTE: PROCEDURE SORT used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+NOTE: There were 3 observations read from the data set REF.STORE.
+NOTE: 1 observations with duplicate key values were deleted.
+NOTE: The data set WORK.STRFMDS has 2 observations and 2 variables.
+NOTE: PROCEDURE SORT used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+173        %description_formats;
+NOTE: There were 5 observations read from the data set REF.PRODUCT.
+NOTE: 3 observations with duplicate key values were deleted.
+NOTE: The data set WORK._PRDEPFM_ has 2 observations and 2 variables.
+NOTE: PROCEDURE SORT used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+
+NOTE: There were 2 observations read from the data set WORK._PRDEPFM_.
+NOTE: The data set WORK._PRDEPFM_ has 3 observations and 4 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.01 seconds
+      cpu time            0.01 seconds
+      
+
+NOTE: Format PRDEPDS has been output.
+NOTE: PROCEDURE FORMAT used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+NOTE: Deleting WORK._PRDEPFM_ (memtype=DATA).
+NOTE: PROCEDURE DELETE used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+NOTE: There were 5 observations read from the data set REF.PRODUCT.
+NOTE: 1 observations with duplicate key values were deleted.
+NOTE: The data set WORK._PRCATFM_ has 4 observations and 2 variables.
+NOTE: PROCEDURE SORT used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+
+NOTE: There were 4 observations read from the data set WORK._PRCATFM_.
+NOTE: The data set WORK._PRCATFM_ has 5 observations and 4 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.01 seconds
+      cpu time            0.01 seconds
+      
+
+NOTE: Format PRCATDS has been output.
+NOTE: PROCEDURE FORMAT used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+NOTE: Deleting WORK._PRCATFM_ (memtype=DATA).
+NOTE: PROCEDURE DELETE used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+NOTE: There were 5 observations read from the data set REF.PRODUCT.
+NOTE: 2 observations with duplicate key values were deleted.
+NOTE: The data set WORK._PRBRNFM_ has 3 observations and 2 variables.
+NOTE: PROCEDURE SORT used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+
+NOTE: There were 3 observations read from the data set WORK._PRBRNFM_.
+NOTE: The data set WORK._PRBRNFM_ has 4 observations and 4 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.01 seconds
+      cpu time            0.01 seconds
+      
+
+NOTE: Format PRBRNDS has been output.
+NOTE: PROCEDURE FORMAT used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+NOTE: Deleting WORK._PRBRNFM_ (memtype=DATA).
+NOTE: PROCEDURE DELETE used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+NOTE: There were 5 observations read from the data set REF.PRODUCT.
+NOTE: 0 observations with duplicate key values were deleted.
+NOTE: The data set WORK._PRDIDFM_ has 5 observations and 2 variables.
+NOTE: PROCEDURE SORT used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+
+NOTE: There were 5 observations read from the data set WORK._PRDIDFM_.
+NOTE: The data set WORK._PRDIDFM_ has 6 observations and 4 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.01 seconds
+      cpu time            0.01 seconds
+      
+
+NOTE: Format PRDIDDS has been output.
+NOTE: PROCEDURE FORMAT used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+NOTE: Deleting WORK._PRDIDFM_ (memtype=DATA).
+NOTE: PROCEDURE DELETE used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+NOTE: There were 3 observations read from the data set REF.STORE.
+NOTE: 0 observations with duplicate key values were deleted.
+NOTE: The data set WORK._STRIDFM_ has 3 observations and 2 variables.
+NOTE: PROCEDURE SORT used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+
+NOTE: There were 3 observations read from the data set WORK._STRIDFM_.
+NOTE: The data set WORK._STRIDFM_ has 4 observations and 4 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.01 seconds
+      cpu time            0.01 seconds
+      
+
+NOTE: Format STRIDDS has been output.
+NOTE: PROCEDURE FORMAT used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+NOTE: Deleting WORK._STRIDFM_ (memtype=DATA).
+NOTE: PROCEDURE DELETE used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+NOTE: There were 3 observations read from the data set REF.STORE.
+NOTE: 1 observations with duplicate key values were deleted.
+NOTE: The data set WORK._STREGFM_ has 2 observations and 2 variables.
+NOTE: PROCEDURE SORT used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+
+NOTE: There were 2 observations read from the data set WORK._STREGFM_.
+NOTE: The data set WORK._STREGFM_ has 3 observations and 4 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.01 seconds
+      cpu time            0.01 seconds
+      
+
+NOTE: Format STREGDS has been output.
+NOTE: PROCEDURE FORMAT used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+NOTE: Deleting WORK._STREGFM_ (memtype=DATA).
+NOTE: PROCEDURE DELETE used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+NOTE: There were 3 observations read from the data set REF.STORE.
+NOTE: 1 observations with duplicate key values were deleted.
+NOTE: The data set WORK._STRFMFM_ has 2 observations and 2 variables.
+NOTE: PROCEDURE SORT used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+
+NOTE: There were 2 observations read from the data set WORK._STRFMFM_.
+NOTE: The data set WORK._STRFMFM_ has 3 observations and 4 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.01 seconds
+      cpu time            0.01 seconds
+      
+
+NOTE: Format STRFMDS has been output.
+NOTE: PROCEDURE FORMAT used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+NOTE: Deleting WORK._STRFMFM_ (memtype=DATA).
+NOTE: PROCEDURE DELETE used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+174
+175        %put NOTE: weeks=%week_array(202001,202004);
+176        %put NOTE: week1=&week1. week4=&week4.;
+177        data _check;
+178        	length desc $100;
+179        	desc=put("02",$prdepds.);
+180        	other=put("99",$prdepds.);
+181        	cat=put("102",$prcatds.);
+182        	start=%week_start_date(202002);
+183        	end=%week_end_date(202002);
+184        	wk="%date_to_week('15JAN2020'd)";
+185        	format start end date9.;
+186        run;
+META - Creating week array firstwk=202001 lastwk=202004
+NOTE: weeks=4
+NOTE: week1=202001 week4=202004
+
+NOTE: The data set WORK._CHECK has 1 observations and 6 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+187        proc print data=_check noobs; run;
+
+NOTE: There were 1 observations read from the data set WORK._CHECK.
+NOTE: PROCEDURE PRINT used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+188        proc print data=prdepds noobs; run;
+
+NOTE: There were 2 observations read from the data set WORK.PRDEPDS.
+NOTE: PROCEDURE PRINT used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+

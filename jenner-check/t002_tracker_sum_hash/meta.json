@@ -1,0 +1,7 @@
+{
+  "bundle": "t002_tracker_sum_hash",
+  "source_file": "reports/tracker/sasprogs/tracker_hash.sas",
+  "source_blob_sha": "fdf432e72d6155db06aa39199242789767c10409",
+  "source_commit": "3e1707cee9d34674b544e2e6dd26595942628a07",
+  "notes": "sum_noncard and sum_card macros (hash-object aggregations) copied from tracker_hash.sas, run on small mock basket data via a caller"
+}

@@ -1,0 +1,18 @@
+{
+  "_captured_at": "2026-12-28T07:17:18.265294Z",
+  "_captured_run_id": "r_ff7042305dfc45219a153560746ce658",
+  "status": "ok",
+  "exit_code": 0,
+  "log_contains": [
+    "NOTE: The data set WORK.NONCARD_BY_DEP_CAT has 4 observations and 7 variables.",
+    "NOTE: The data set WORK.CARD_BY_DEP_CAT has 10 observations and 8 variables."
+  ],
+  "log_does_not_contain": [
+    "ERROR:",
+    "[JENNER-ERROR"
+  ],
+  "diagnostics": {
+    "parse_warnings": [],
+    "runtime_warnings": []
+  }
+}
