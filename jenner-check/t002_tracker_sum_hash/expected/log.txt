@@ -1,0 +1,285 @@
+1          options obs=100; /* cap input rows for the captured run */
+NOTE: Option OBS changed to 100.
+2          /* sum_noncard and sum_card as written in tracker_hash.sas, run on small mock basket data */
+3          %macro sum_noncard(dsetin,class,dsetout);
+4          	%local segnamelen;
+5          	%let segnamelen=$20.;
+6          	%if &class.=%str() %then %do;
+7          		data &dsetout.(keep=segnum segment vis val qty);
+8          			retain segnum 0 segment "ALL" vis val qty 0;
+9          			set &dsetin.(rename=(val=v qty=q)) end=last;
+10         			by bskid;
+11         			val=sum(val,v);
+12         			qty=sum(qty,q);
+13         			if last.bskid then vis=sum(vis,1);
+14         			if last then output;
+15         		run;
+16         	%end;
+17         	%else %do;
+18         		data _null_;
+19         			call symput('hashclass','"'||tranwrd(strip("&class.")," ",'","')||'"');
+20         		run;
+21         		data _null_;
+22         			retain segnum 0 segment "ALL";
+23         			if _n_=1 or rows=0 then do;
+24         				declare hash kvis();
+25         				kvis.definekey("bskid",&hashclass.);
+26         				kvis.definedone();
+27         				declare hash hresult(ordered:"ascending");
+28         				hresult.definekey(&hashclass.);
+29         				hresult.definedata(&hashclass.,"segnum","segment","vis","val","qty");
+30         				hresult.definedone();
+31         				if rows=0 then hresult.output(dataset:"&dsetout.");
+32         			end;
+33         			set &dsetin.(rename=(val=v qty=q)) end=last nobs=rows;
+34         			by bskid;
+35         			rc=hresult.find();
+36         			val=sum(val,v);
+37         			qty=sum(qty,q);
+38         			if kvis.check()^=0 then do;
+39         				rc=kvis.add();
+40         				vis=sum(vis,1);
+41         			end;
+42         			rc=hresult.replace();
+43         			if last.bskid then kvis.clear();
+44         			if last then hresult.output(dataset:"&dsetout.");
+45         		run;
+46         	%end;
+47         %mend sum_noncard;
+48
+49
+50         %macro sum_card(dsetin,class,nseg,dsetout);
+51         	%local segnamelen;
+52         	%let segnamelen=$20.;
+53         	data _null_;
+54         		call symput('hashclass','"'||tranwrd(strip("&class.")," ",'","')||'"');
+55         	run;
+56         	%if &class.=%str() %then %do;
+57         		data _null_;
+58         			if _n_=1 or rows=0 then do;
+59         				%do s=0 %to &nseg.;
+60         					declare hash hresult&s.(ordered:"ascending");
+61         					hresult&s..definekey("seg&s.");
+62         					hresult&s..definedata("seg&s.","vis&s.","val&s.","qty&s.","hhd&s.");
+63         					hresult&s..definedone();
+64         					if rows=0 then hresult&s..output(dataset: "resultseg&s.");
+65         				%end;
+66         			end;
+67         			set &dsetin.(rename=(val=v qty=q)) end=last nobs=rows;
+68         			by hhdid bskid;
+69         			%do s=0 %to &nseg.; format vis&s. val&s. qty&s. hhd&s. best12.; %end;
+70         			retain seg0 "ALL";
+71         			%do s=0 %to &nseg.;
+72         				rc=hresult&s..find();
+73         				val&s.=sum(val&s.,v);
+74         				qty&s.=sum(qty&s.,q);
+75         			%end;
+76         				if last.bskid then do;
+77         					%do s=0 %to &nseg.;
+78         						vis&s.=sum(vis&s.,1);
+79         					%end;
+80         				end;
+81         				if last.hhdid then do;
+82         					%do s=0 %to &nseg.;
+83         						hhd&s.=sum(hhd&s.,1);
+84         					%end;
+85         				end;
+86         			%do s=0 %to &nseg.;
+87         				rc=hresult&s..replace();
+88         			%end;
+89
+90         			if last then do;
+91         				%do s=0 %to &nseg.;
+92         					hresult&s..output(dataset: "resultseg&s.");
+93         				%end;
+94         			end;
+95         		run;
+96         	%end;
+97         	%else %do;
+98         		data _null_;
+99         			if _n_=1 or rows=0 then do;
+100        				declare hash kvis();
+101        				kvis.definekey("bskid",&hashclass.);
+102        				kvis.definedone();
+103        				declare hash khhd();
+104        				khhd.definekey("hhdid",&hashclass.);
+105        				khhd.definedone();
+106        				%do s=0 %to &nseg.;
+107        					declare hash hresult&s.(ordered:"ascending");
+108        					hresult&s..definekey(&hashclass.,"seg&s.");
+109        					hresult&s..definedata(&hashclass.,"seg&s.","vis&s.","val&s.","qty&s.","hhd&s.");
+110        					hresult&s..definedone();
+111        					if rows=0 then hresult&s..output(dataset: "resultseg&s.");
+112        				%end;
+113        			end;
+114        			set &dsetin.(rename=(val=v qty=q)) end=last nobs=rows;
+115        			by hhdid bskid;
+116        			retain seg0 "ALL";
+117        			%do s=0 %to &nseg.; format vis&s. val&s. qty&s. hhd&s. best12.; %end;
+118        			%do s=0 %to &nseg.;
+119        				rc=hresult&s..find();
+120        				val&s.=sum(val&s.,v);
+121        				qty&s.=sum(qty&s.,q);
+122        			%end;
+123        			if kvis.check()^=0 then do;
+124        				rc=kvis.add();
+125        				%do s=0 %to &nseg.;	vis&s.=sum(vis&s.,1); %end;
+126        				if khhd.check()^=0 then do;
+127        					rc=khhd.add();
+128        					%do s=0 %to &nseg.;	hhd&s.=sum(hhd&s.,1); %end;
+129        				end;
+130        			end;
+131        			%do s=0 %to &nseg.;
+132        				rc=hresult&s..replace();
+133        			%end;
+134        			if last.bskid then kvis.clear();
+135        			if last.hhdid then khhd.clear();
+136        			if last then do;
+137        				%do s=0 %to &nseg.;
+138        					hresult&s..output(dataset: "resultseg&s.");
+139        				%end;
+140        			end;
+141        		run;
+142        	%end;
+143        	data &dsetout.;
+144        		attrib &class. segnum segment label="";
+145        		format segnum 3. segment &segnamelen.;
+146        		set %do s=0 %to &nseg.; resultseg&s.(in=in&s. rename=(vis&s.=vis val&s.=val qty&s.=qty hhd&s.=hhd)) %end;;
+147        		by &class.;
+148        		%do s=0 %to &nseg.;
+149        			if in&s. then do;
+150        				segnum=&s.;
+151        				segment=strip(seg&s.);
+152        			end;
+153        			drop seg&s.;
+154        		%end;
+155        	run;
+156        	proc delete data=%do s=0 %to &nseg.; resultseg&s. %end;;
+157        	run;
+158        %mend sum_card;
+159
+160        data noncard_items;
+161        	length bskid $8 prdep $2 prcat $3 prbrn $3;
+162        	input bskid $ prdep $ prcat $ prbrn $ val qty;
+163        	datalines;
+170        ;
+171        run;
+
+NOTE: The data set WORK.NONCARD_ITEMS has 6 observations and 6 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+172        data card_items;
+173        	length hhdid $6 bskid $8 prdep $2 prcat $3 prbrn $3 seg0 seg1 $20;
+174        	input hhdid $ bskid $ prdep $ prcat $ prbrn $ val qty seg1 $;
+175        	seg0="ALL";
+176        	datalines;
+184        ;
+185        run;
+
+NOTE: The data set WORK.CARD_ITEMS has 7 observations and 9 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+186        proc sort data=noncard_items; by bskid prdep prcat; run;
+NOTE: There were 6 observations read from the data set WORK.NONCARD_ITEMS.
+NOTE: The data set WORK.NONCARD_ITEMS has 6 observations and 6 variables.
+NOTE: PROCEDURE SORT used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+187        proc sort data=card_items; by hhdid bskid prdep prcat; run;
+NOTE: There were 7 observations read from the data set WORK.CARD_ITEMS.
+NOTE: The data set WORK.CARD_ITEMS has 7 observations and 9 variables.
+NOTE: PROCEDURE SORT used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+188
+189        %sum_noncard(noncard_items,,noncard_all);
+
+NOTE: There were 6 observations read from the data set WORK.NONCARD_ITEMS.
+NOTE: The data set WORK.NONCARD_ALL has 1 observations and 5 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.01 seconds
+      cpu time            0.01 seconds
+      
+
+190        %sum_noncard(noncard_items,prdep prcat,noncard_by_dep_cat);
+
+NOTE: DATA statement used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+NOTE: The data set WORK.NONCARD_BY_DEP_CAT has 4 observations and 7 variables.
+
+NOTE: There were 6 observations read from the data set WORK.NONCARD_ITEMS.
+NOTE: DATA statement used (Total process time):
+      real time           0.01 seconds
+      cpu time            0.01 seconds
+      
+
+191        %sum_card(card_items,prdep prcat,1,card_by_dep_cat);
+
+NOTE: DATA statement used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+NOTE: The data set WORK.RESULTSEG0 has 4 observations and 7 variables.
+NOTE: The data set WORK.RESULTSEG1 has 6 observations and 7 variables.
+
+NOTE: There were 7 observations read from the data set WORK.CARD_ITEMS.
+NOTE: DATA statement used (Total process time):
+      real time           0.02 seconds
+      cpu time            0.02 seconds
+      
+
+
+NOTE: There were 4 observations read from the data set WORK.RESULTSEG0.
+NOTE: There were 6 observations read from the data set WORK.RESULTSEG1.
+NOTE: The data set WORK.CARD_BY_DEP_CAT has 10 observations and 8 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.02 seconds
+      cpu time            0.02 seconds
+      
+
+NOTE: Deleting WORK.RESULTSEG0 (memtype=DATA).
+NOTE: Deleting WORK.RESULTSEG1 (memtype=DATA).
+NOTE: PROCEDURE DELETE used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+192
+193        proc print data=noncard_all noobs; run;
+
+NOTE: There were 1 observations read from the data set WORK.NONCARD_ALL.
+NOTE: PROCEDURE PRINT used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+194        proc print data=noncard_by_dep_cat noobs; run;
+
+NOTE: There were 4 observations read from the data set WORK.NONCARD_BY_DEP_CAT.
+NOTE: PROCEDURE PRINT used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+195        proc print data=card_by_dep_cat noobs; run;
+
+NOTE: There were 10 observations read from the data set WORK.CARD_BY_DEP_CAT.
+NOTE: PROCEDURE PRINT used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+

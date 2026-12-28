@@ -1,0 +1,7 @@
+{
+  "bundle": "t001_meta_week_descriptions",
+  "source_file": "meta.sas",
+  "source_blob_sha": "88347bd2aa5f65eb3540f9a7c58c3de359a8f691",
+  "source_commit": "3e1707cee9d34674b544e2e6dd26595942628a07",
+  "notes": "meta.sas macros: week utilities (week_array, date_to_week, week_start_date/week_end_date) plus keepvars/descriptions/description_formats; shared-disk libnames replaced by work, mock ref.product and ref.store added, caller appended"
+}

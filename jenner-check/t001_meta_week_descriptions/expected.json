@@ -1,0 +1,19 @@
+{
+  "_captured_at": "2026-12-28T07:17:18.263617Z",
+  "_captured_run_id": "r_62508b2e1ab34f67a180125b6f888b1d",
+  "status": "ok",
+  "exit_code": 0,
+  "log_contains": [
+    "NOTE: weeks=4",
+    "NOTE: week1=202001 week4=202004",
+    "NOTE: The data set WORK.PRDEPDS has 2 observations and 2 variables."
+  ],
+  "log_does_not_contain": [
+    "ERROR:",
+    "[JENNER-ERROR"
+  ],
+  "diagnostics": {
+    "parse_warnings": [],
+    "runtime_warnings": []
+  }
+}

@@ -1,0 +1,30 @@
+                                                   The Jenner System               07:17 Monday, December 28, 2026     1
+
+                                        segnum    segment    vis     val    qty
+
+                                           0        ALL       4     12.8     10
+
+                                                   The Jenner System               07:17 Monday, December 28, 2026     2
+
+                                prdep    prcat    segnum    segment    vis    val    qty
+
+                                 01       101        0        ALL       2     5.6     2
+                                 01       104        0        ALL       1     4.0     2
+                                 02       102        0        ALL       1     1.2     2
+                                 02       103        0        ALL       1     2.0     4
+
+                                                   The Jenner System               07:17 Monday, December 28, 2026     3
+
+    prdep    prcat    segnum    segment                          vis             val             qty             hhd
+
+     01       101         0     ALL                                3             6.7               3               2
+     01       101         1     old                                1             1.1               1               1
+     01       101         1     young                              2             5.6               2               1
+     01       104         0     ALL                                1               4               2               1
+     01       104         1     old                                1               4               2               1
+     02       102         0     ALL                                2             3.2               3               2
+     02       102         1     old                                1               2               1               1
+     02       102         1     young                              1             1.2               2               1
+     02       103         0     ALL                                1             0.9               3               1
+     02       103         1     old                                1             0.9               3               1
+

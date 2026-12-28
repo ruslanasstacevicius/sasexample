@@ -1,0 +1,13 @@
+                                                   The Jenner System               07:17 Monday, December 28, 2026     1
+
+                              desc     other     cat          start          end      wk
+
+                             Bakery      N      Loaves    05JAN2020    11JAN2020    202003
+
+                                                   The Jenner System               07:17 Monday, December 28, 2026     2
+
+                                                    prdep    prdepds
+
+                                                     01      Dairy
+                                                     02      Bakery
+
